@@ -1533,7 +1533,9 @@ def route_passes(ch, a, L, costs, effort_factor=2.0, finish=False, rip=(), rerou
     start = ch.cur
     fallback = a.get('plane_fallback_cost', PLANE_FALLBACK_COST)
     # a negative fallback keeps the planes solid in every pass
-    crossing = [str(fallback) if float(c) < 0 and fallback >= 0 else c for c in costs]
+    only = a.get('plane_fallback_layers') or L
+    crossing = [str(fallback) if float(c) < 0 and fallback >= 0 and l in only else c
+                for l, c in zip(L, costs)]
     done = False
     for k, r in enumerate(rungs):
         if k:
@@ -1710,6 +1712,10 @@ def main():
                          'after the first (default 3.0). Negative keeps signals off '
                          'the planes in every pass: nets that cannot complete on the '
                          'signal layers stay open instead of cutting a plane')
+    ap.add_argument('--plane-fallback-layers', nargs='+', default=None, metavar='LAYER',
+                    help='the plane layers the later route passes may cross (default: '
+                         'all of them). Name the power layer of a signal/ground/power/'
+                         'signal stackup to keep the ground plane solid in every pass')
     ap.add_argument('--route-args', default='',
                     help='extra route.py arguments for every route pass, as one quoted '
                          'string, e.g. "--chamfer-corners --via-cost-nets XIN XOUT '
@@ -1744,6 +1750,7 @@ def main():
     import shlex
     a['plane_fallback_cost'] = args.plane_fallback_cost
     a['route_args'] = shlex.split(args.route_args)
+    a['plane_fallback_layers'] = args.plane_fallback_layers
     print("AUTOROUTE_ANALYSIS: " + json.dumps(a, sort_keys=True), flush=True)
     plan = plan_steps(a, finish=args.finish, effort_factor=args.effort_factor,
                       keep_placement=args.keep_placement)
