@@ -1489,6 +1489,7 @@ def route_passes(ch, a, L, costs, effort_factor=2.0, finish=False, rip=(), rerou
             b += ['--max-ripup', '5']
         if rip:
             b += ['--rip-existing-nets', *rip]
+        b += a.get('route_args') or []
         return b
 
     def skip_from(k, i, why):
@@ -1530,7 +1531,9 @@ def route_passes(ch, a, L, costs, effort_factor=2.0, finish=False, rip=(), rerou
                            parent='diffpairs')
         ch.accept(out)
     start = ch.cur
-    crossing = [str(PLANE_FALLBACK_COST) if float(c) < 0 else c for c in costs]
+    fallback = a.get('plane_fallback_cost', PLANE_FALLBACK_COST)
+    # a negative fallback keeps the planes solid in every pass
+    crossing = [str(fallback) if float(c) < 0 and fallback >= 0 else c for c in costs]
     done = False
     for k, r in enumerate(rungs):
         if k:
@@ -1702,6 +1705,15 @@ def main():
                          'at 3.0; a positive price lets every step cross them '
                          '(the skill\'s route step uses 3.0), trading reference '
                          'integrity for routability')
+    ap.add_argument('--plane-fallback-cost', type=float, default=PLANE_FALLBACK_COST,
+                    help='the price of a solid inner plane layer in the route passes '
+                         'after the first (default 3.0). Negative keeps signals off '
+                         'the planes in every pass: nets that cannot complete on the '
+                         'signal layers stay open instead of cutting a plane')
+    ap.add_argument('--route-args', default='',
+                    help='extra route.py arguments for every route pass, as one quoted '
+                         'string, e.g. "--chamfer-corners --via-cost-nets XIN XOUT '
+                         '--via-cost-nets-costs 200"')
     ap.add_argument('--board-rules', action='store_true',
                     help='route to the board\'s own declared rules: its Default net '
                          'class\'s clearance, track width, via and diff-pair gap/width, '
@@ -1729,6 +1741,9 @@ def main():
                  'pass one')
     a = analyze(args.input_file, finish=args.finish, plane_cost=args.plane_layer_cost,
                 board_rules=args.board_rules, floor_first=args.floor_first)
+    import shlex
+    a['plane_fallback_cost'] = args.plane_fallback_cost
+    a['route_args'] = shlex.split(args.route_args)
     print("AUTOROUTE_ANALYSIS: " + json.dumps(a, sort_keys=True), flush=True)
     plan = plan_steps(a, finish=args.finish, effort_factor=args.effort_factor,
                       keep_placement=args.keep_placement)
